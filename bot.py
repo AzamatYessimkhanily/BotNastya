@@ -161,6 +161,13 @@ MOYKLASS_HTTP_TIMEOUT = 30.0
 ACTIVE_JOIN_STATUS_ID = 2
 _CLIENT_STATE_ID_ENV = os.getenv("MOYKLASS_CLIENT_STATE_ID", "").strip()
 MOYKLASS_CLIENT_STATE_ID = int(_CLIENT_STATE_ID_ENV) if _CLIENT_STATE_ID_ENV.isdigit() else None
+# Пауза в рассылках: ребёнок болеет (статус записи) или абонемент заморожен.
+# Статус записи «Болеет» в CRM GMCA = 69972. Несколько ID — через запятую.
+PAUSE_JOIN_STATUS_IDS = {
+    int(x) for x in re.split(r"[\s,;]+", os.getenv("PAUSE_JOIN_STATUS_IDS", "69972")) if x.strip().isdigit()
+}
+FROZEN_SUB_STATUS_ID = int(os.getenv("MOYKLASS_FROZEN_SUB_STATUS_ID", "3") or "3")
+PAUSE_CHECK_TTL_SEC = int(os.getenv("PAUSE_CHECK_TTL_SEC", "600") or "600")
 # Leads are user cards and tasks, not enrollment in a shared teaching group.
 # The legacy LEAD_CLASS_ID belonged to Arkada and contaminated other branches.
 SESSION_TIMEOUT = 5 * 60 * 60
@@ -1689,7 +1696,58 @@ class MoyKlassCRM:
         user_state = user.get("clientStateId")
         if user_state is None:
             return False
-        return user_state == client_state_id
+        if user_state != client_state_id:
+            return False
+        if await self.user_is_paused(user_id):
+            logger.info("user_is_mailing_client: userId=%s на паузе (болеет/заморозка), пропуск", user_id)
+            return False
+        return True
+
+    async def user_is_paused(self, user_id: int) -> bool:
+        """Ребёнок болеет (статус записи из PAUSE_JOIN_STATUS_IDS) или абонемент заморожен.
+
+        Ошибка CRM → не пауза (fail-open: поведение как до фильтра), с WARNING в лог.
+        Результат кэшируется на PAUSE_CHECK_TTL_SEC.
+        """
+        cache = getattr(self, "_pause_cache", None)
+        if cache is None:
+            cache = self._pause_cache = {}  # type: ignore[attr-defined]
+        now = time.monotonic()
+        hit = cache.get(user_id)
+        if hit and now - hit[0] < PAUSE_CHECK_TTL_SEC:
+            return hit[1]
+
+        headers = await self._get_headers()
+        if not headers:
+            return False
+        paused = False
+        try:
+            async with httpx.AsyncClient(timeout=MOYKLASS_HTTP_TIMEOUT) as client:
+                if PAUSE_JOIN_STATUS_IDS:
+                    resp = await client.get(
+                        f"{MOYKLASS_BASE_URL}/joins", headers=headers,
+                        params={"userId": user_id, "limit": 200},
+                    )
+                    resp.raise_for_status()
+                    for join in resp.json().get("joins", []):
+                        if join.get("userId") == user_id and join.get("statusId") in PAUSE_JOIN_STATUS_IDS:
+                            paused = True
+                            break
+                if not paused:
+                    resp = await client.get(
+                        f"{MOYKLASS_BASE_URL}/userSubscriptions", headers=headers,
+                        params={"userId": user_id, "statusId": FROZEN_SUB_STATUS_ID, "limit": 50},
+                    )
+                    resp.raise_for_status()
+                    for sub in resp.json().get("subscriptions", []):
+                        if sub.get("userId") == user_id and sub.get("statusId") == FROZEN_SUB_STATUS_ID:
+                            paused = True
+                            break
+        except Exception as e:
+            logger.warning("user_is_paused: userId=%s: %s — считаем, что не на паузе", user_id, e)
+            return False
+        cache[user_id] = (now, paused)
+        return paused
 
     async def _class_mailing_client_user_ids(self, class_id: int, headers: dict) -> List[int]:
         """userId в группе со статусом ученика «Клиент»."""
