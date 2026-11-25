@@ -3,7 +3,7 @@ import json
 from contextlib import closing
 import re
 import sqlite3
-from dialog_policy import detect_language, chess_rank, reports_existing_student, mentioned_courses, SCHOOL_59
+from dialog_policy import detect_language, language_unclear, chess_rank, reports_existing_student, mentioned_courses, SCHOOL_59
 
 
 def save_snapshot(path, chat_id, payload):
@@ -96,6 +96,11 @@ def student_age_from_text(low, facts, last_question):
         clause = re.split(r'[;.!?\n]|,\s*(?!\d)', low[:age.start()])[-1]
         if re.search(r'опыт|занима|игра|шахмат|стаж', clause):
             continue
+        # «4 года на шахматы ходил», «2 года занимается» — это стаж, а не возраст.
+        tail = re.split(r'[;.!?\n]|,\s*(?!\d)', low[age.end():])[0]
+        if re.search(r'опыт|стаж|занима|ходил|ходит|ходим|учил|учит|обуча|(?:на|в)\s+шахмат|'
+                     r'ойнап|шахматқа|барды|барады|жаттық', tail):
+            continue
         if facts.get('audience') == 'ребёнок' and re.search(r'\bмне\b|\bмен\b|менің\s+жасым', clause):
             continue
         return age.group('age')
@@ -111,7 +116,11 @@ def student_age_from_text(low, facts, last_question):
 def update_facts(facts, text, *, last_question=''):
     """Only client statements; never extract facts from the bot's offered options."""
     low = text.lower().replace('ё', 'е')
-    facts['language'] = detect_language(text, facts.get('language', 'ru'))
+    previous_language = facts.get('language')
+    facts['language'] = detect_language(text, previous_language)
+    if (previous_language and facts['language'] == previous_language
+            and not facts.get('language_check') and language_unclear(text, facts['language'])):
+        facts['language_check'] = 'pending'
     if reports_existing_student(text):
         facts['student_reported'] = True
     audience = 'ребёнок' if re.search(CHILD, low) else 'для себя' if SELF_REQUEST.search(low) else None

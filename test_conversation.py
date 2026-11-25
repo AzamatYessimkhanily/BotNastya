@@ -205,8 +205,8 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
     async def test_self_is_not_adult_and_screenshot_minor_gets_group(self):
         # Deliberately reproduce both incorrect model replies from the screenshot.
         self.ai.side_effect = [
-            completion('Для взрослых только индивидуальные занятия от 7 000 тг за урок.'),
-            completion('С 3 разрядом доступны индивидуальные занятия в GMCA Аркада или Камал. Уроки от 7 000 тг за час.'),
+            completion('Для взрослых только индивидуальные занятия от 6 000 тг за урок.'),
+            completion('С 3 разрядом доступны индивидуальные занятия в GMCA Аркада или Камал. Уроки от 6 000 тг за час.'),
         ]
         self.queue('Для себя')
         await bot.process_dialog(self.chat)
@@ -219,7 +219,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(facts['age'], '13')
         self.assertEqual(chess_rank(facts['experience']), 3)
         answer = self.send.call_args.args[1]
-        for expected in ('групповые', '35 000', '1,5', '7 000', 'Аркада', 'Камал'):
+        for expected in ('групповые', '35 000', '1,5', '6 000', 'Аркада', 'Камал'):
             self.assertIn(expected, answer)
         self.assertNotIn('взросл', answer)
         self.assertNotIn('вашего ребёнка', answer)
@@ -238,7 +238,7 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         bot.conversation_facts.clear()
         await bot._load_conversations()
         self.assertEqual(bot.conversation_facts[self.chat]['age'], '13')
-        self.ai.side_effect = [completion('Индивидуальные занятия в Камал стоят от 7 000 тг.')]
+        self.ai.side_effect = [completion('Индивидуальные занятия в Камал стоят от 6 000 тг.')]
         self.queue('Камал')
         await bot.process_dialog(self.chat)
         self.assertIn('35 000', self.send.call_args.args[1])
@@ -246,33 +246,33 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_kazakh_self_minor_gets_group(self):
         self.ai.side_effect = [completion('Ересектер үшін тек жеке сабақтар бар.'),
-                               completion('Жеке сабақ бір сағат үшін 7 000 теңгеден басталады.')]
+                               completion('Жеке сабақ бір сағат үшін 6 000 теңгеден басталады.')]
         for text in ('Өзім үшін', 'Мен 13 жастамын, 3 разряд'):
             self.queue(text)
             await bot.process_dialog(self.chat)
         answer = self.send.call_args.args[1]
         self.assertEqual(bot.conversation_facts[self.chat]['age'], '13')
-        for expected in ('топтық', '35 000', '1,5', '7 000'):
+        for expected in ('топтық', '35 000', '1,5', '6 000'):
             self.assertIn(expected, answer)
         self.assertNotIn('Ересектер', answer)
 
     async def test_child_explicit_individual_choice_survives_next_turn(self):
         bot.conversation_facts[self.chat] = {'audience': 'для себя', 'age': '13', 'experience': '3 разряд'}
         self.ai.side_effect = [completion('Какой филиал вам удобен?'),
-                               completion('Для взрослых индивидуальные занятия в Камал — от 7 000 тг за час.')]
+                               completion('Для взрослых индивидуальные занятия в Камал — от 6 000 тг за час.')]
         for text in ('Хочу индивидуальные', 'Камал'):
             self.queue(text)
             await bot.process_dialog(self.chat)
         self.assertEqual(bot.conversation_facts[self.chat]['lesson_format'], 'индивидуально')
         self.assertNotIn('групп', self.send.call_args.args[1])
-        self.assertIn('7 000', self.send.call_args.args[1])
+        self.assertIn('6 000', self.send.call_args.args[1])
         self.assertNotIn('взросл', self.send.call_args.args[1])
 
     async def test_adult_18_keeps_individual_format(self):
-        self.ai.side_effect = [completion('Для взрослых только индивидуальные занятия от 7 000 тг за час.')]
+        self.ai.side_effect = [completion('Для взрослых только индивидуальные занятия от 6 000 тг за час.')]
         self.queue('Для себя, мне 18, 3 разряд')
         await bot.process_dialog(self.chat)
-        self.assertIn('7 000', self.send.call_args.args[1])
+        self.assertIn('6 000', self.send.call_args.args[1])
         self.assertNotIn('35 000', self.send.call_args.args[1])
         self.assertIn('Категория ученика: взрослый', str(self.ai.call_args.kwargs['messages']))
 
@@ -311,12 +311,12 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         for rank, price in ((1, '40 000'), (2, '40 000'), (3, '35 000'), (4, '30 000')):
             facts = {'age': '13', 'experience': f'{rank} разряд'}
             self.assertIn(price, guard_student_options('Доступны только индивидуальные занятия.', facts, 'Мне 13'))
-        answer = guard_student_options('Доступны индивидуальные занятия от 7 000 тг.', {'age': '13'}, 'Мне 13')
+        answer = guard_student_options('Доступны индивидуальные занятия от 6 000 тг.', {'age': '13'}, 'Мне 13')
         self.assertIn('групповые', answer)
         self.assertNotIn('30 000', answer)
         facts = {'audience': 'для себя', 'age': '18', 'preference': 'Камал', 'experience': '3 разряд'}
         answer = deferred_price_reply(facts, 'Сколько стоят занятия? Я подумаю')
-        self.assertIn('7 000', answer)
+        self.assertIn('6 000', answer)
         self.assertNotIn('35 000', answer)
 
     async def test_history_and_facts_survive_timeout_and_restart(self):

@@ -9,7 +9,7 @@ WhatsApp-бот шахматной школы: диалоги на русско�
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python test_pre_deploy_smoke.py
-.venv/bin/python -m unittest -v test_reliability test_conversation test_debt_notifications test_incidents test_branch_routing test_campaigns test_incoming_recovery test_teacher_reminders
+.venv/bin/python -m unittest -v test_reliability test_conversation test_debt_notifications test_incidents test_branch_routing test_campaigns test_incoming_recovery test_teacher_reminders test_audit_fixes test_audit_fixes_2511
 ```
 
 Оба набора используют тестовые ключи и временные файлы состояния. Регрессионные

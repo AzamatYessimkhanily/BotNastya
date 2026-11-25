@@ -91,10 +91,10 @@ class IncidentTests(unittest.IsolatedAsyncioTestCase):
         await bot._load_conversations()
         self.assertTrue(bot._chat_looks_followup_closed(self.chat))
         self.assertFalse(await bot._send_followup_message(self.chat))
-        self.ai.side_effect = [completion('Индивидуальные занятия для взрослых — от 7 000 тг за час.')]
+        self.ai.side_effect = [completion('Индивидуальные занятия для взрослых — от 6 000 тг за час.')]
         self.queue('А сколько стоят занятия для меня?')
         await bot.process_dialog(self.chat)
-        self.assertIn('7 000', self.send.call_args.args[1])
+        self.assertIn('6 000', self.send.call_args.args[1])
 
     async def test_employment_blocks_followup_but_answers_question(self):
         self.ai.side_effect = [completion('По трудоустройству: Еркежан Маратовна — +7 702 561 3672.')]

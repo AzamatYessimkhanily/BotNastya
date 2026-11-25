@@ -18,7 +18,10 @@ from fastapi import FastAPI, HTTPException, Request
 from openai import AsyncOpenAI
 from dotenv import load_dotenv
 from runtime_state import write_json_atomic
-from dialog_policy import (LANGUAGE_POLICY, closure_reason, DEFER, EMPLOYMENT, EXTERNAL_REQUEST,
+from dialog_policy import (CLIENT_DECLINE, OFFERED_REGISTRATION, REMINDER_YES, REMINDER_NO,
+                           BUSINESS_OFFER, HOUSEHOLD_REQUEST, OWNER_NAME, OWNER_PHONE,
+                           reminder_offer, business_offer_reply,
+                           LANGUAGE_POLICY, closure_reason, DEFER, EMPLOYMENT, EXTERNAL_REQUEST,
                            EXTERNAL_OUTPUT, VISIT_NOW, PRICE_QUESTION, external_reply, employment_reply,
                            deferred_price_reply, confirmed_handoff, polish_kazakh,
                            qualification_directive, guard_student_options,
@@ -280,6 +283,7 @@ FILIALS_MAP = {
     "кекильбаев": 54673, "кекилбаев": 54673, "kekilbaev": 54673, "kekilbayev": 54673,
     "лагерь": 51591, "camp": 51591,
     "кекільбаев": 54673, "кекілбаев": 54673,
+    "рыскулова 20": 54673, "рыскулова, 20": 54673,  # Binom им. Кекилбаева
 }
 
 SCHOOL_59_FILIAL_ID = int(os.getenv("SCHOOL_59_FILIAL_ID", "0") or "0") or None
@@ -393,7 +397,7 @@ Harmony, Harmony Global, NGS, Quantum администрируются сотр�
 ТИП 2 — Ребёнок с низким/средним уровнем (пишет родитель или сам ученик)
 → 5 разряд = выдуманный, считай как новичок.
 → 4 разряд, нет разряда → GMCA или онлайн; школьный — только если ученик этой школы.
-→ 3 разряд → групповые GMCA Аркада или Камал: 35 000 тг/мес, 3 раза в неделю по 1,5 часа. Индивидуальные — дополнительный вариант от 7 000 тг/час.
+→ 3 разряд → групповые GMCA Аркада или Камал: 35 000 тг/мес, 3 раза в неделю по 1,5 часа. Индивидуальные — дополнительный вариант от 6 000 тг/час.
 → Пробный урок: только при опыте менее 6 месяцев или без разряда.
 
 ТИП 3 — Родитель, ребёнок с высоким уровнем (2 разряд и выше)
@@ -404,7 +408,7 @@ Harmony, Harmony Global, NGS, Quantum администрируются сотр�
 → Если ни один адрес не подходит → онлайн.
 
 ТИП 4 — Взрослый ученик (подтверждён возраст от 18 лет)
-→ Только индивидуальные занятия (очно или онлайн), от 7 000 тг/урок.
+→ Только индивидуальные занятия (очно или онлайн), от 6 000 тг/урок.
 → Пробного урока нет.
 → Направляй только в GMCA (Аркада, Камал или онлайн). Школьные кружки — не предлагать.
 
@@ -475,7 +479,7 @@ Harmony, Harmony Global, NGS, Quantum администрируются сотр�
 ДЛЯ ВЗРОСЛЫХ:
 1. Приветствие + возраст ученика, если ещё неизвестен. «Для себя» без возраста недостаточно для взрослого сценария. Если младше 18 лет — детский сценарий с группами по уровню.
 2. Имя.
-3. Сообщи: только индивидуально, от 7 000 тг/урок (очно или онлайн).
+3. Сообщи: только индивидуально, от 6 000 тг/урок (очно или онлайн).
 4. Ссылка на карту или уточни онлайн → "Какой формат удобнее — GMCA Аркада, Камал или онлайн?"
 5. Как только известны имя + формат/филиал — НЕМЕДЛЕННО вызывай register_client_request. Телефон берётся из [ТЕЛЕФОН КЛИЕНТА].
 
@@ -517,7 +521,7 @@ Harmony, Harmony Global, NGS, Quantum администрируются сотр�
 Алгоритм:
 1. Без известного филиала/формата НЕ вызывай register_client_request и НЕ давай никакой номер управляющего. Сначала дожми филиал: «Что удобнее — GMCA Аркада, GMCA Камал или онлайн?» (или школьный кружок, если клиент сам про школу).
 2. Если хочешь дать клиенту контакт менеджера филиала — СНАЧАЛА вызови register_client_request (когда филиал уже известен; недостающие поля — «не указано»). Получишь системное сообщение с MGR_NAME / MGR_PHONE. Используй их.
-3. ЗАПРЕЩЕНО копировать телефон вида «+7 XXX XXX XXXX» в ответ клиенту, если ты не получил его из системного сообщения текущего диалога. Это правило не распространяется только на: турниры (Инжу Муратовна +7 778 835 4635), лагерь (Улпан Нурлановна +7 775 259 3540), франшиза/директор (Данияр +7 777 955 9999), менторство тренеров/трудоустройство (Еркежан Маратовна +7 702 561 3672), обучение ИИ/AI (Шолпан Жолдыбаевна +7 778 104 8127) — для них handoff не делается.
+3. ЗАПРЕЩЕНО копировать телефон вида «+7 XXX XXX XXXX» в ответ клиенту, если ты не получил его из системного сообщения текущего диалога. Это правило не распространяется только на: турниры (Инжу Муратовна +7 778 835 4635), лагерь (Улпан Нурлановна +7 775 259 3540), франшиза/директор (Данияр +7 777 955 9999), консультация по тренерам и их ставкам (Аяулым Жумажановна +7 778 104 8197), менторство тренеров/трудоустройство (Еркежан Маратовна +7 702 561 3672), обучение ИИ/AI (Шолпан Жолдыбаевна +7 778 104 8127) — для них handoff не делается.
 4. ЗАПРЕЩЕНО подставлять «общий» / «любой» / угаданный номер, если филиал неизвестен. Лучше спросить филиал ещё раз, чем скинуть чужой контакт.
 5. Если CRM не подтвердил заявку или в системном сообщении нет MGR_PHONE — не угадывай номер. Скажи, что передашь заявку, и при необходимости снова уточни филиал.
 
@@ -570,7 +574,7 @@ __QUANTUM_CONTACT_LINE__
 
 GM Legends (только для учеников соответствующей школы — не перечисляй список без подтверждения):
 📍 Binom им. Ы. Алтынсарина
-📍 Binom им. Кекилбаева (https://go.2gis.com/KDbzR)
+📍 Binom им. Кекилбаева — ул. Рыскулова 20 (https://go.2gis.com/KDbzR). Если клиент пишет «Рыскулова 20» — это наш школьный кружок GM Legends в Binom им. Кекилбаева (только для учеников этой школы), а не отдельная академия.
 📍 Binom им. Қадыр Мырза Әлі (https://go.2gis.com/gKycJ)
 📍 Harmony School
 📍 Harmony Global (запись через администрацию школы)
@@ -605,7 +609,7 @@ GMCA (академия), дети, групповые:
 • 2–1 разряд — 40 000 тг/мес, 3 × 2 ч
 • КМС — 40 000 тг/мес, 3 × 2 ч
 
-Индивидуальные (дети и взрослые) — от 7 000 тг/урок (1 час).
+Индивидуальные (дети и взрослые) — от 6 000 тг/урок (1 час).
 Онлайн — та же стоимость, что очный GMCA.
 
 GM Legends (школьные кружки; называй только после подтверждения статуса ученика):
@@ -621,8 +625,21 @@ GM Legends (школьные кружки; называй только посл�
 ═══════════════════════════════════════
 ВРЕМЯ ЗАНЯТИЙ (только общее — точное расписание у управляющего)
 ═══════════════════════════════════════
-GMCA — утром, в обед, после обеда и вечером.
+GMCA — утром, в обед, после обеда и вечером; есть группы и в будни, и по выходным (суббота/воскресенье).
 GM Legends — после уроков или до уроков (2 смена).
+Не утверждай, что какого-то варианта нет (выходные, время, язык, формат), если этого нет в этой базе знаний, — скажи, что точно подскажет управляющий.
+
+═══════════════════════════════════════
+ТРЕНЕРЫ
+═══════════════════════════════════════
+Среди тренеров GMCA: Ануар Мухтарович Исмагамбетов — международный гроссмейстер (ГМ), сооснователь академии;
+Айрат Ерболович — мастер ФИДЕ. Есть и другие тренеры.
+Если спрашивают о тренерах или их именах — назови этих двух тренеров и скажи, что есть и другие; полную консультацию
+по тренерам и их ставкам даёт управляющая GMCA Аркада Аяулым Жумажановна — +7 778 104 8197.
+Индивидуальные занятия у конкретного тренера (в том числе у Ануара Мухтаровича) и его ставку сам не называй и не подменяй
+ответ ценой групп: скажи, что по этому проконсультирует Аяулым Жумажановна, и оформи заявку register_client_request
+с preference «GMCA Аркада» (или «онлайн», если клиент выбрал онлайн) и comment «индивидуально у <имя тренера>».
+Англоговорящие тренеры есть, но не во всех филиалах — наличие уточняет управляющий; занятия на английском не обещай.
 
 Если клиент спрашивает расписание / оплату / прайс как первый вопрос (или до ответа «ребёнок или взрослый»):
 → НЕ отвечай одним «Конечно. Это для ребёнка или для вас?» — это звучит как повтор без смысла.
@@ -656,6 +673,14 @@ GM Legends — после уроков или до уроков (2 смена).
 - Клиент написал: «когда можем подойти», «когда можем прийти», «удобно», «записывайте», «оформите», «давайте», «согласны», «хорошо, давайте».
 - Клиент после обсуждения филиала попросил адрес или расписание — отправь адрес И в этом же сообщении вызови register_client_request.
 - Клиент согласился на пробный урок.
+
+НЕСКОЛЬКО ДЕТЕЙ: если клиент записывает нескольких детей — узнай имя и возраст КАЖДОГО и вызови
+register_client_request отдельно для каждого ребёнка (один вызов = один ребёнок, своё имя и возраст).
+
+ЕСЛИ КЛИЕНТ ПОКА ТОЛЬКО СПРАШИВАЕТ (цена, время, размер группы и т.п.) и не выразил желания записаться —
+отвечай на вопрос по существу. Не заканчивай КАЖДЫЙ ответ предложением оформить заявку или вопросом об имени:
+предложи запись один раз, повторно — только когда клиент сам проявит интерес.
+После отказа («нет», «не надо», «стойте») заявку НЕ оформляй.
 
 ПРАВИЛА ДОЖИМАНИЯ:
 → НЕ спрашивай «Хотите, чтобы я оформила?» — клиент уже проявил интерес, просто скажи «Оформляю заявку» и вызывай функцию.
@@ -957,6 +982,8 @@ last_activity: Dict[str, float] = {}
 
 # Анти-зацикливание на вопросе об имени ребёнка: детектим, что бот УЖЕ спрашивал имя,
 # и жёстко запрещаем переспрашивать (модель одним промптом это правило игнорирует).
+LANGUAGE_CHECK_QUESTION = ("Вам удобнее общаться на русском или на казахском? / "
+                           "Сізге қай тілде сөйлескен ыңғайлы — орысша ма, қазақша ма?")
 _NAME_ASK_RE = re.compile(r"как\s+зовут|зовут\s+ваш|имя\s+ваш|имя\s+реб|аты\s+кім|аты\s+қандай", re.IGNORECASE)
 _NAME_GUARD_DIRECTIVE = (
     "СИСТЕМНОЕ: Имя ребёнка/клиента уже запрашивалось в этом диалоге. "
@@ -1164,6 +1191,18 @@ def _extract_quoted_text(msg_data: dict) -> str:
     return quoted.get("text", "") or ""
 
 # --- 3. CRM МОДУЛЬ ---
+
+def _real_student_name(name) -> bool:
+    low = (name or "").strip().lower()
+    return bool(low) and not re.search(r"не\s+указ|неизвест|клиент|нет\s+данных|^-+$|аты\s+жоқ", low)
+
+
+def _names_match(card_name, student_name) -> bool:
+    norm = lambda t: re.findall(r"[a-zа-яёәіңғүұқөһ]{2,}", (t or "").lower().replace("ё", "е"))
+    card = set(norm(card_name))
+    return any(token in card for token in norm(student_name))
+
+
 class CRMUnavailable(RuntimeError):
     """Lookup failed; this is not evidence that a student does not exist."""
 
@@ -1426,7 +1465,7 @@ class MoyKlassCRM:
         logger.warning("No unique manager for filial_id=%s", filial_id)
         return None
 
-    async def find_user_smart(self, phone):
+    async def find_user_smart(self, phone, student_name=None):
         headers = await self._get_headers()
         if not headers:
             raise CRMUnavailable("auth")
@@ -1467,9 +1506,17 @@ class MoyKlassCRM:
                         if not isinstance(users, list):
                             raise ValueError("Invalid users response")
                         if users:
-                            user = next((u for u in users if self._phone_tail_matches(
-                                u.get("phone"), target_tail
-                            )), None)
+                            same_phone = [u for u in users if self._phone_tail_matches(
+                                u.get("phone"), target_tail)]
+                            user = same_phone[0] if same_phone else None
+                            # Несколько детей на одном номере: карточка ведётся на ученика.
+                            # При известном имени ребёнка ищем карточку именно с этим именем;
+                            # если такой нет — создаём новую, а не дописываем в карточку брата/сестры.
+                            if same_phone and _real_student_name(student_name):
+                                user = next((u for u in same_phone
+                                             if _names_match(u.get("name"), student_name)), None)
+                                if user is None:
+                                    return None
                             # MoyKlass может вернуть пользователя по нечёткому
                             # совпадению — нельзя привязывать лид/досье к чужому
                             # номеру. Сверяем по последним 10 цифрам.
@@ -2030,7 +2077,7 @@ class MoyKlassCRM:
                 return self._handoff_message(mgr_name, mgr_phone, success=False)
 
             user_id = None
-            found_data = await self.find_user_smart(clean_phone)
+            found_data = await self.find_user_smart(clean_phone, student_name=name)
 
             if found_data:
                 user_id = found_data["user"]["id"]
@@ -2352,7 +2399,7 @@ tools = [
         "type": "function",
         "function": {
             "name": "register_client_request",
-            "description": "Записать заявку клиента в CRM. Вызывай когда собраны: имя, телефон, возраст, опыт и филиал.",
+            "description": "Записать заявку клиента в CRM. Вызывай когда собраны: имя, телефон, возраст, опыт и филиал. Один вызов = один ребёнок: для нескольких детей вызови функцию отдельно для каждого (своё имя и возраст).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2361,7 +2408,8 @@ tools = [
                     "client_age": {"type": "string", "description": "Возраст (ребёнка или клиента)"},
                     "experience": {"type": "string", "description": "Опыт в шахматах / разряд"},
                     "preference": {"type": "string", "description": "Один выбранный филиал или формат обучения"},
-                    "courses": {"type": "string", "description": "Выбранные курсы: шахматы, английский, математика; несколько через запятую"}
+                    "courses": {"type": "string", "description": "Выбранные курсы: шахматы, английский, математика; несколько через запятую"},
+                    "comment": {"type": "string", "description": "Необязательно: важное для управляющего (например «индивидуально у Ануара Мухтаровича», «нужен англоговорящий тренер», «по выходным»)"}
                 },
                 "required": ["client_name", "client_phone", "client_age", "experience", "preference"]
             }
@@ -2758,6 +2806,71 @@ def _client_needs_human(user_text: str) -> bool:
 
 def _bot_promises_manager(bot_text: str) -> bool:
     return bool(_MANAGER_PROMISE_RE.search(bot_text or ""))
+
+
+def _last_bot_text(chat_id: str) -> str:
+    for m in reversed(chat_history.get(chat_id) or []):
+        if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), str):
+            return m["content"]
+    return ""
+
+
+def _last_bot_offered_registration(chat_id: str) -> bool:
+    """Последний вопрос бота — предложение оформить заявку/записаться."""
+    questions = [q for q in re.split(r"(?<=[.?!])\s+", _last_bot_text(chat_id)) if "?" in q]
+    return bool(questions) and bool(OFFERED_REGISTRATION.search(questions[-1]))
+
+
+def _sales_dialog_started(chat_id: str) -> bool:
+    return any(isinstance(m, dict) and m.get("role") == "assistant" for m in chat_history.get(chat_id) or [])
+
+
+owner_forwarded: Dict[str, float] = {}
+OWNER_FORWARD_WINDOW_SECONDS = 1800
+
+
+async def _forward_to_owner(chat_id: str, text: str) -> bool:
+    """Коммерческие предложения и официальные письма — на WhatsApp руководителя."""
+    phone = chat_id.split("@")[0]
+    last = owner_forwarded.get(chat_id)
+    if last is not None and time.time() - last > OWNER_FORWARD_WINDOW_SECONDS:
+        return False  # переписка затянулась: руководитель уже получил обращение и контакт
+    owner_forwarded.setdefault(chat_id, time.time())
+    cid = phone_to_chat_id(OWNER_PHONE)
+    if not cid:
+        logger.error("owner forward: не удалось нормализовать номер руководителя")
+        return False
+    body = ("📨 Коммерческое предложение / официальное обращение\n"
+            f"От: +{phone}\nWhatsApp: https://wa.me/{phone}\n"
+            f"Текст: {(text or '').strip()[:1500]}")
+    try:
+        return await send_whatsapp(cid, body, sanitize=False)
+    except Exception as exc:
+        logger.error("owner forward: ошибка отправки: %s", exc)
+        return False
+
+
+_CTA_SENTENCE_RE = re.compile(
+    r"хотите\s+оформить|могу\s+оформить|оформить\s+заявку|оформлю\s+заявку|записать\s+вас|"
+    r"как\s+(?:вас|его|е[её]|вашего\s+\w+|вашу\s+\w+|реб[её]нка|ученика)?\s*зовут|"
+    r"өтініш\w*\s+(?:рәсімдейін|қалдырасыз)|аты\w*\s+кім|жазылғыңыз\s+келе\s+ме", re.I)
+
+
+def _drop_repeated_ctas(chat_id: str, answer: str, user_text: str) -> str:
+    """Клиент задаёт вопросы, а бот в каждом ответе зовёт оформить заявку / спрашивает имя.
+
+    Если в одном из двух последних ответов бот уже предлагал запись или спрашивал имя,
+    а клиент в ответ задал новый вопрос, — убираем повторный призыв из нового ответа.
+    """
+    if not answer or not has_question(user_text or ""):
+        return answer
+    recent = [m.get("content") for m in reversed(chat_history.get(chat_id) or [])
+              if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), str)][:2]
+    if not any(_CTA_SENTENCE_RE.search(text) for text in recent):
+        return answer
+    parts = re.split(r"(?<=[.?!])\s+", answer.strip())
+    kept = [part for part in parts if not _CTA_SENTENCE_RE.search(part)]
+    return " ".join(kept) if kept else answer
 
 
 async def _ensure_manager_callback(chat_id: str, reason: str = "") -> bool:
@@ -3160,7 +3273,7 @@ def _handle_contact_refusal(chat_id, text, message_id, *, acknowledge=True, sema
 async def _send_refusal_ack(chat_id, incoming_text, version):
     store = _campaign_store()
     phone = chat_id.split('@')[0]
-    language = detect_language(incoming_text, conversation_facts.get(chat_id, {}).get('language', 'ru'))
+    language = detect_language(incoming_text, conversation_facts.get(chat_id, {}).get('language'))
     text = ('Мазалағанымыз үшін кешіріңіз. Сізге енді жарнамалық хабарламалар жібермейміз.'
             if language == 'kk' else
             'Извините, что побеспокоили. Больше не будем присылать вам рекламные сообщения.')
@@ -3737,6 +3850,66 @@ async def _process_dialog(chat_id):
                 await _deliver_dialog_answer(chat_id, _student_support_fallback(chat_id))
                 return
 
+        lang = facts.get("language")
+        # Коммерческие предложения и официальные письма — не клиенты: пересылаем руководителю.
+        if not student_support and (BUSINESS_OFFER.search(bare_user) or facts.get("business_offer")):
+            first = not facts.get("business_offer")
+            facts["business_offer"] = True
+            _block_followup(chat_id, "business_offer")
+            await _forward_to_owner(chat_id, bare_user)
+            _save_conversation(chat_id)
+            if first:
+                await _deliver_dialog_answer(chat_id, business_offer_reply(lang))
+            else:
+                _consume_inputs(chat_id)
+            return
+
+        # Бытовые просьбы действующих родителей (забыли вещь, перенос, Қосымша, справка) —
+        # это забота о клиенте: сразу задача управляющему, без продажного сценария.
+        if (HOUSEHOLD_REQUEST.search(bare_user)
+                and (student_support or chat_id in crm_notify_recent or facts.get("student_reported")
+                     or not (facts.get("age") or facts.get("preference")))):
+            sent = await _ensure_manager_callback(chat_id, reason=bare_user)
+            if sent:
+                answer = ("Рахмет, хабарламаңызды филиал басшысына жібердім, ол сізбен хабарласады."
+                          if lang == "kk" else
+                          "Спасибо, передала ваше сообщение управляющему филиала — она свяжется с вами.")
+                await _deliver_dialog_answer(chat_id, answer)
+                return
+            if not student_support:
+                await _deliver_dialog_answer(chat_id, _student_support_fallback(chat_id))
+                return
+
+        # Ответ на вопрос «напомнить вам позже?» после отказа от записи.
+        if facts.get("reminder_offered") == "pending" and not student_support:
+            if REMINDER_YES.search(bare_user):
+                facts["reminder_offered"] = "accepted"
+                followup_blocked.discard(chat_id)
+                _save_followup_blocked()
+                if FOLLOWUP_ENABLED:
+                    followups[chat_id] = {"last_client_ts": time.time(), "last_reply_ts": None, "stage": 0}
+                if facts.get("preference"):
+                    await _ensure_manager_callback(chat_id, reason="Клиент отказался от записи сейчас, просит напомнить/написать позже")
+                await _deliver_dialog_answer(chat_id, "Жарайды, кейінірек жазамыз." if lang == "kk"
+                                             else "Хорошо, напишем вам позже.")
+                return
+            if REMINDER_NO.search(bare_user) or CLIENT_DECLINE.search(bare_user):
+                facts["reminder_offered"] = "declined"
+                _block_followup(chat_id, "client_declined_reminder")
+                await _deliver_dialog_answer(chat_id,
+                    "Жарайды. Сұрақтарыңыз болса, кез келген уақытта жазыңыз." if lang == "kk" else
+                    "Хорошо, не буду беспокоить. Если появятся вопросы — пишите в любое время.")
+                return
+            facts["reminder_offered"] = "skipped"
+
+        # Отказ от предложенной записи: заявку НЕ оформляем, предлагаем напомнить позже.
+        if not student_support and CLIENT_DECLINE.search(bare_user) and _last_bot_offered_registration(chat_id):
+            facts["lead_declined"] = True
+            facts["reminder_offered"] = "pending"
+            _save_conversation(chat_id)
+            await _deliver_dialog_answer(chat_id, reminder_offer(lang))
+            return
+
         if EMPLOYMENT.search(bare_user):
             await _deliver_dialog_answer(chat_id, employment_reply(facts.get("language")))
             return
@@ -3861,7 +4034,8 @@ async def _process_dialog(chat_id):
                             chat_history[chat_id].append({"role": "tool", "tool_call_id": tool.id,
                                                         "name": tool.function.name, "content": result_text})
                             continue
-                        if DEFER.search(bare_user) or closure_reason(facts=facts) == "under_age":
+                        if (DEFER.search(bare_user) or closure_reason(facts=facts) == "under_age"
+                                or CLIENT_DECLINE.search(bare_user)):
                             result_text = (
                                 "СИСТЕМНОЕ: Заявку не создавать: клиент отложил решение или младше 5 лет. "
                                 "Ответь на вопросы клиента о ценах/условиях без оформления и без новых вопросов."
@@ -3885,7 +4059,8 @@ async def _process_dialog(chat_id):
                                 name=args.get("client_name", "Клиент"),
                                 phone=phone_to_save,
                                 age=args.get("client_age", "-"),
-                                experience=args.get("experience", "-"),
+                                experience=(args.get("experience", "-") + (f"; Комментарий: {args['comment']}"
+                                            if args.get("comment") else "")),
                                 preference=preference,
                                 courses=args.get("courses") or ", ".join(facts.get("courses") or []) or
                                         ("Диагностика GM Intellect" if facts.get('campaign_interest') else ""),
@@ -4087,6 +4262,12 @@ async def _process_dialog(chat_id):
             reason = closure_reason(bare_user, sanitized_answer, facts)
             if reason:
                 _block_followup(chat_id, reason)
+            if not (lead_registered_this_turn or callback_sent_this_turn or student_support):
+                sanitized_answer = _drop_repeated_ctas(chat_id, sanitized_answer, bare_user)
+            if facts.get("language_check") == "pending" and sanitized_answer:
+                # Не переключаем язык по одному слову — спрашиваем клиента один раз.
+                sanitized_answer = sanitized_answer.rstrip() + "\n\n" + LANGUAGE_CHECK_QUESTION
+                facts["language_check"] = "asked"
             await _deliver_dialog_answer(chat_id, sanitized_answer)
 
         except Exception as e:
