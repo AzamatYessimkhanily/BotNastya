@@ -1,5 +1,4 @@
 """Пауза в рассылках родителям: ребёнок «Болеет» или абонемент заморожен (25.11.2026)."""
-import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -20,8 +19,10 @@ def _crm_transport(joins, subs, fail=False):
     return httpx.MockTransport(handler)
 
 
-class PauseFilter(unittest.TestCase):
-    def run_check(self, joins, subs, fail=False, client_state=168442):
+# IsolatedAsyncioTestCase: на сервере Python 3.9, где asyncio.Lock() в MoyKlassCRM.__init__
+# требует текущий event loop — CRM создаём внутри async-теста, как в остальных наборах.
+class PauseFilter(unittest.IsolatedAsyncioTestCase):
+    async def run_check(self, joins, subs, fail=False, client_state=168442):
         crm = bot.MoyKlassCRM("test-key")
         crm._get_headers = AsyncMock(return_value={"x-access-token": "t"})
         crm._get_client_state_id = AsyncMock(return_value=168442)
@@ -30,24 +31,24 @@ class PauseFilter(unittest.TestCase):
         transport = _crm_transport(joins, subs, fail)
         with patch.object(bot.httpx, "AsyncClient",
                           lambda *a, **kw: real_client(transport=transport)):
-            return asyncio.run(crm.user_is_mailing_client(7))
+            return await crm.user_is_mailing_client(7)
 
-    def test_active_client_gets_messages(self):
-        self.assertTrue(self.run_check([{"userId": 7, "statusId": 2}], []))
+    async def test_active_client_gets_messages(self):
+        self.assertTrue(await self.run_check([{"userId": 7, "statusId": 2}], []))
 
-    def test_sick_child_is_skipped(self):
-        self.assertFalse(self.run_check([{"userId": 7, "statusId": 69972}], []))
+    async def test_sick_child_is_skipped(self):
+        self.assertFalse(await self.run_check([{"userId": 7, "statusId": 69972}], []))
 
-    def test_frozen_subscription_is_skipped(self):
-        self.assertFalse(self.run_check([{"userId": 7, "statusId": 2}],
-                                        [{"userId": 7, "statusId": 3}]))
+    async def test_frozen_subscription_is_skipped(self):
+        self.assertFalse(await self.run_check([{"userId": 7, "statusId": 2}],
+                                              [{"userId": 7, "statusId": 3}]))
 
-    def test_crm_error_keeps_previous_behaviour(self):
-        self.assertTrue(self.run_check([], [], fail=True))
+    async def test_crm_error_keeps_previous_behaviour(self):
+        self.assertTrue(await self.run_check([], [], fail=True))
 
-    def test_non_client_status_still_skipped(self):
+    async def test_non_client_status_still_skipped(self):
         # Новый статус клиента (например, «Қосымша — не посещает») ≠ «Клиент» → рассылок нет.
-        self.assertFalse(self.run_check([{"userId": 7, "statusId": 2}], [], client_state=999))
+        self.assertFalse(await self.run_check([{"userId": 7, "statusId": 2}], [], client_state=999))
 
 
 if __name__ == "__main__":
