@@ -218,5 +218,27 @@ class DialogFlows(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("на русском или на казахском", self.sent()[-1])
 
 
+class ParentContactOverride(unittest.TestCase):
+    """04.12.2026: родителям вместо номера Рамазана даётся номер Александра."""
+
+    def test_ramazan_replaced_with_aleksandr(self):
+        for raw in ('+7 708 174 7426', '87081747426', '7081747426', '+77081747426'):
+            self.assertEqual(bot.client_facing_trainer_phone(raw), '+7 700 310 5439')
+
+    def test_other_trainers_untouched(self):
+        self.assertEqual(bot.client_facing_trainer_phone('+7 702 561 3672'), '+7 702 561 3672')
+        self.assertEqual(bot.client_facing_trainer_phone(''), '')
+
+    def test_missed_message_uses_aleksandr(self):
+        import attendance_monitor
+        msg = attendance_monitor.format_missed_message(bot.client_facing_trainer_phone('+7 708 174 7426'))
+        self.assertIn('+7 700 310 5439', msg)
+        self.assertNotIn('708 174', msg)
+        msg2 = bot.build_notification_message(
+            'user_consecutive_visit_missed_2',
+            {'trainer_phone': bot.client_facing_trainer_phone('+7 708 174 7426')})
+        self.assertIn('+7 700 310 5439', msg2)
+
+
 if __name__ == "__main__":
     unittest.main()

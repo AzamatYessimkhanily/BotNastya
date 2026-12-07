@@ -4878,6 +4878,43 @@ def _format_kz_phone_display(phone: str) -> str:
     return (phone or "").strip()
 
 
+def _parse_phone_overrides(raw: str) -> Dict[str, str]:
+    """«77081747426:77003105439,...» → {digits: digits}."""
+    result: Dict[str, str] = {}
+    for pair in (raw or "").split(","):
+        if ":" not in pair:
+            continue
+        src, dst = (re.sub(r"\D", "", part) for part in pair.split(":", 1))
+        if len(src) == 10:
+            src = "7" + src
+        if len(dst) == 10:
+            dst = "7" + dst
+        if src and dst:
+            result[src] = dst
+    return result
+
+
+# Контакт для родителей вместо тренера группы. По умолчанию вместо
+# Рамазана Актана (+7 708 174 7426) родителям даётся Александр Тарапанов
+# (+7 700 310 5439) — решение Данияра 04.12.2026. Переопределяется в .env.
+CLIENT_TRAINER_PHONE_OVERRIDES = _parse_phone_overrides(
+    os.getenv("CLIENT_TRAINER_PHONE_OVERRIDES", "77081747426:77003105439")
+)
+
+
+def client_facing_trainer_phone(phone: Optional[str]) -> str:
+    """Телефон тренера для сообщений родителям с учётом подмены контакта."""
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 10:
+        digits = "7" + digits
+    elif len(digits) == 11 and digits.startswith("8"):
+        digits = "7" + digits[1:]
+    replacement = CLIENT_TRAINER_PHONE_OVERRIDES.get(digits)
+    if replacement:
+        return _format_kz_phone_display(replacement)
+    return (phone or "").strip()
+
+
 def build_new_lead_admin_message(
     *,
     name: str,
@@ -5428,6 +5465,8 @@ async def handle_moyklass_webhook(secret: str, request: Request):
                 class_id=obj.get("classId"),
                 lesson_id=obj.get("lessonId"),
             )
+        if event in _CLIENT_TRAINER_PHONE_EVENTS and obj.get("trainer_phone"):
+            obj["trainer_phone"] = client_facing_trainer_phone(obj.get("trainer_phone"))
         if event == "user_birthday" and not (obj.get("userName") or obj.get("name")):
             if obj.get("userId") is not None:
                 bday_user = await crm.get_user_by_id(int(obj["userId"]))
@@ -5751,7 +5790,7 @@ async def _start_attendance_monitor() -> None:
         )
 
     async def _trainer(**kw):
-        return await crm.get_client_trainer_phone(**kw)
+        return client_facing_trainer_phone(await crm.get_client_trainer_phone(**kw))
 
     async def _admin(uid):
         return await crm.get_client_admin_phone(uid)
