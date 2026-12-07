@@ -83,7 +83,8 @@ PY
 fi
 sudo -n systemctl restart bot.service
 healthy=0
-for attempt in $(seq 1 15); do
+# Import and startup hooks can take more than 15 seconds on the production host.
+for attempt in $(seq 1 60); do
     if curl --fail --silent --max-time 2 http://127.0.0.1:8000/health | "$PYTHON" -c 'import json,sys; assert json.load(sys.stdin) == {"status": "ok"}' 2>/dev/null; then
         healthy=1
         break
