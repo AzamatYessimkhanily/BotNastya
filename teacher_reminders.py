@@ -18,6 +18,7 @@ STATE_FILE = os.getenv('TEACHER_ATTENDANCE_STATE_FILE', 'teacher_attendance.sqli
 MESSAGE = 'Важно! Отметьте посещение учеников'
 DELAY = timedelta(minutes=5)
 MAX_LATENESS = timedelta(minutes=10)
+PHONE_DEDUP_WINDOW = timedelta(minutes=int(os.getenv('TEACHER_REMINDER_PHONE_DEDUP_MIN', '30') or '30'))
 CHECK_INTERVAL = 30
 
 
@@ -48,6 +49,15 @@ class ReminderStore:
             row = db.execute('SELECT status FROM reminders WHERE lesson=? AND (teacher=? OR phone=?)',
                              (lesson, teacher, phone)).fetchone()
             if row and row[0] != 'deferred':
+                return False
+            # Тренер ведёт параллельные группы/несколько уроков подряд: одно
+            # напоминание на номер в пределах окна, а не по сообщению на урок
+            # (аудит 11.12.2026: 2 одинаковых сообщения в одну минуту).
+            recent = db.execute(
+                "SELECT 1 FROM reminders WHERE phone=? AND lesson<>? AND ABS(due-?)<? "
+                "AND status IN ('sending','accepted','uncertain') LIMIT 1",
+                (phone, lesson, due, PHONE_DEDUP_WINDOW.total_seconds())).fetchone()
+            if recent:
                 return False
             if row:
                 db.execute("DELETE FROM reminders WHERE lesson=? AND (teacher=? OR phone=?) AND status='deferred'",

@@ -116,11 +116,20 @@ def detect_language(text, previous='ru'):
     return previous
 
 
+COURTESY_KK = re.compile(r'\b(?:рахмет|рақмет|рахмат|рахметь|сау\s*болыңыз|сәлем|салем|сәлеметсіз\s*бе|'
+                         r'салеметсизбе|саламатсызба|жақсы|жаксы|иә|ия|жарайды|ок|окей)\b', re.I)
+
+
 def language_unclear(text, current):
     """Короткое сообщение с казахскими словами в русском диалоге: уточнить удобный язык."""
     if current == 'kk':
         return False
-    kk, ru = kazakh_signal(text)
+    # «Рахмет», «жақсы», «иә» в русском диалоге — вежливость, а не смена языка
+    # (аудит 11.12.2026: «Рахмет. Жду» вызвало вопрос о языке на прощании).
+    stripped = COURTESY_KK.sub(' ', text or '')
+    if not re.search(r'[A-Za-zА-Яа-яЁёӘәІіҢңҒғҮүҰұҚқӨөҺһ]', stripped):
+        return False
+    kk, ru = kazakh_signal(stripped)
     return bool(kk) and not ru
 
 
@@ -130,6 +139,32 @@ def chess_rank(text):
         return None
     value = rank.group(1).lower()
     return int(value) if value.isdigit() else {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}[value]
+
+
+def group_price_level(experience):
+    """Цена детской группы зависит ТОЛЬКО от уровня игры, не от возраста (до 18 лет).
+
+    3 разряд -> 35 000 (3 x 1,5 ч); 2-1 разряд и КМС -> 40 000 (3 x 2 ч);
+    всё остальное (новичок, «есть опыт», 4-5 разряд, разряд не назван) -> 30 000 (3 x 1 ч).
+    """
+    exp = experience or ''
+    rank = chess_rank(exp)
+    if re.search(r'\bкмс\b|кандидат\s+в\s+мастер', exp, re.I) or rank in (1, 2):
+        return '40 000', '2'
+    if rank == 3:
+        return '35 000', '1,5'
+    return '30 000', '1'
+
+
+def group_price_directive(facts):
+    price, hours = group_price_level(facts.get('experience', ''))
+    rule = ('ЦЕНА ДЕТСКОЙ ГРУППЫ ЗАВИСИТ ТОЛЬКО ОТ РАЗРЯДА, НЕ ОТ ВОЗРАСТА. '
+            '35 000 — только при названном 3 разряде; 40 000 — только при 2/1 разряде или КМС; '
+            'во всех остальных случаях («есть опыт», «ходы знает», 4–5 разряд, разряд не назван) — 30 000.')
+    if price == '30 000':
+        return (rule + f' Для этого ученика: 30 000 тг/месяц, 3 раза в неделю по 1 часу. '
+                'Не называй 35 000 или 40 000, пока клиент сам не назвал 3 разряд или выше.')
+    return rule + f' Для этого ученика (назван разряд): {price} тг/месяц, 3 раза в неделю по {hours} ч.'
 
 
 def student_age(facts):
@@ -157,7 +192,7 @@ def qualification_directive(facts):
     return ('Категория ученика: ребёнок, даже если пишет сам и сказал «для себя». '
             'Возраст клиента важнее прежних предположений и ответов бота о взрослых. '
             'Предлагай детские группы по разряду и индивидуальные как вариант. '
-            'Для 3 разряда: GMCA Аркада/Камал, группа 35 000 тг/месяц, 3 раза в неделю по 1,5 часа. '
+            + group_price_directive(facts) + ' '
             'Не ограничивай ребёнка индивидуальными без его явного выбора; '
             'если пишет сам, обращайся к нему, не спрашивай о «вашем ребёнке». '
             'Минимальный возраст для занятий — 5 лет.')
@@ -173,8 +208,9 @@ def child_lesson_options(facts):
     branch = 'GMCA Аркада' if kms or master else 'GMCA Аркада / Камал'
     if facts.get('preference') == 'онлайн':
         branch = 'онлайн'
-    price, hours = ('35 000', '1,5') if rank == 3 else ('40 000', '2') if rank in (1, 2) or kms else ('30 000', '1')
-    known_level = rank is not None or kms or bool(re.search(r'начинающ|нович|бастаушы', exp, re.I))
+    price, hours = group_price_level(exp)
+    # Без названного разряда цена всегда базовая (30 000) — её можно назвать сразу.
+    known_level = True
     if kk:
         group = (f'{branch}: топтық сабақ — айына {price} теңге, аптасына 3 рет, әр сабақ {hours} сағат.'
                  if known_level and not master else f'{branch}: деңгейіңізге сәйкес топтық сабақтар бар.')

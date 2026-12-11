@@ -25,6 +25,8 @@ class BranchRoutingTests(unittest.IsolatedAsyncioTestCase):
             if path.endswith('/managers'):
                 data = [{'id': 73, 'name': 'Шолпан', 'phone': '77781048127', 'filials': [42763]},
                         {'id': 95, 'name': 'Айгерим', 'phone': '77752542671', 'filials': [50847, 54648]},
+                        # Онлайн ведёт Еркежан, в CRM у неё «Все филиалы» (0).
+                        {'id': 97, 'name': 'Еркежан', 'phone': '77025613672', 'filials': [0]},
                         {'id': 96, 'name': 'Томирис Кайсина', 'phone': '77712314549', 'filials': [59]}]
             elif request.method == 'GET' and path.endswith('/users/42'):
                 data = existing
@@ -56,6 +58,8 @@ class BranchRoutingTests(unittest.IsolatedAsyncioTestCase):
             payload = json.loads(create.content)
             self.assertEqual(payload['filials'], [branch])
             self.assertEqual(payload['mainFilialId'], branch)
+            if branch == 50847:
+                self.assertEqual(payload['responsibles'], [97])
             self.assertNotIn(37754, payload['filials'])
             comment = next(r for r in self.requests if r.url.path.endswith('/userComments'))
             self.assertIn('Курсы: ' + courses, json.loads(comment.content)['comment'])

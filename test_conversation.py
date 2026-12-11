@@ -307,13 +307,15 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(facts['age'], '13')
         self.assertEqual(facts['audience'], 'ребёнок')
 
-    def test_group_tariffs_and_no_beginner_price_for_unknown_rank(self):
+    def test_group_tariffs_and_base_price_for_unknown_rank(self):
         for rank, price in ((1, '40 000'), (2, '40 000'), (3, '35 000'), (4, '30 000')):
             facts = {'age': '13', 'experience': f'{rank} разряд'}
             self.assertIn(price, guard_student_options('Доступны только индивидуальные занятия.', facts, 'Мне 13'))
         answer = guard_student_options('Доступны индивидуальные занятия от 6 000 тг.', {'age': '13'}, 'Мне 13')
         self.assertIn('групповые', answer)
-        self.assertNotIn('30 000', answer)
+        # С 11.12.2026: разряд не назван -> базовая цена 30 000 (цена зависит только от разряда).
+        self.assertIn('30 000', answer)
+        self.assertNotIn('35 000', answer)
         facts = {'audience': 'для себя', 'age': '18', 'preference': 'Камал', 'experience': '3 разряд'}
         answer = deferred_price_reply(facts, 'Сколько стоят занятия? Я подумаю')
         self.assertIn('6 000', answer)

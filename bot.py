@@ -195,8 +195,8 @@ BRANCH_PHONES = {
     44021: "+7 771 231 4549",       # Binom Алтынсарина (Томирис)
     54673: "+7 775 254 2671",       # Binom Кекилбаева (Айгерим)
     54648: "+7 775 254 2671",       # Binom Кадыр Мырза Али (Айгерим)
-    50847: "+7 775 254 2671",       # Онлайн (Айгерим)
-    "online": "+7 775 254 2671",    # Онлайн (Айгерим)
+    50847: "+7 702 561 3672",       # Онлайн (Еркежан Маратовна, с 11.12.2026)
+    "online": "+7 702 561 3672",    # Онлайн (Еркежан Маратовна)
     # default НЕ используем для исходящих лидов/callback — без филиала никому не шлём.
 }
 
@@ -210,8 +210,8 @@ BRANCH_MANAGERS = {
     54675: ("Айгерим Аманжолқызы", "+7 775 254 2671"),
     54674: ("Айгерим Аманжолқызы", "+7 775 254 2671"),
     60426: ("Айгерим Аманжолқызы", "+7 775 254 2671"),
-    50847: ("Айгерим Аманжолқызы", "+7 775 254 2671"),
-    "online": ("Айгерим Аманжолқызы", "+7 775 254 2671"),
+    50847: ("Еркежан Маратовна", "+7 702 561 3672"),   # онлайн — с 11.12.2026
+    "online": ("Еркежан Маратовна", "+7 702 561 3672"),
     # Без филиала — никому. Ключ default намеренно отсутствует.
 }
 
@@ -403,12 +403,12 @@ Harmony, Harmony Global, NGS, Quantum администрируются сотр�
 
 ТИП 2 — Ребёнок с низким/средним уровнем (пишет родитель или сам ученик)
 → 5 разряд = выдуманный, считай как новичок.
-→ 4 разряд, нет разряда → GMCA или онлайн; школьный — только если ученик этой школы.
+→ 4 разряд, нет разряда, «есть опыт» без разряда → GMCA или онлайн, 30 000 тг/мес, 3 раза в неделю по 1 часу; школьный — только если ученик этой школы.
 → 3 разряд → групповые GMCA Аркада или Камал: 35 000 тг/мес, 3 раза в неделю по 1,5 часа. Индивидуальные — дополнительный вариант от 6 000 тг/час.
 → Пробный урок: только при опыте менее 6 месяцев или без разряда.
 
 ТИП 3 — Родитель, ребёнок с высоким уровнем (2 разряд и выше)
-→ 2–1 разряд → GMCA Аркада или Камал (от 40 000 тг/мес).
+→ 2–1 разряд → GMCA Аркада или Камал: 40 000 тг/мес, 3 раза в неделю по 2 часа.
 → КМС / Мастер → только GMCA Аркада.
 → Школьные кружки НЕ предлагать детям с 2 разрядом и выше.
 → Пробный урок НЕ предлагать.
@@ -610,11 +610,15 @@ GM Legends (только для учеников соответствующей 
 администратор филиала рассчитывает её индивидуально. Не применяй к ним этот пакетный прайс
 и семейные/реферальные цены 25 000 / 20 000; базовые шахматные тарифы по разрядам ниже сохраняются.
 
-GMCA (академия), дети, групповые:
-• Новичок / 5 разряд / 4 разряд — 30 000 тг/мес, 3 раза в неделю по 1 ч
-• 3 разряд — 35 000 тг/мес, 3 × 1,5 ч
-• 2–1 разряд — 40 000 тг/мес, 3 × 2 ч
-• КМС — 40 000 тг/мес, 3 × 2 ч
+GMCA (академия), дети до 18 лет, групповые. ЦЕНА ЗАВИСИТ ТОЛЬКО ОТ УРОВНЯ ИГРЫ, ВОЗРАСТ НА ЦЕНУ НЕ ВЛИЯЕТ:
+• Новичок / «есть опыт» без разряда / 5 разряд / 4 разряд — 30 000 тг/мес, 3 раза в неделю по 1 ч
+• 3 разряд — 35 000 тг/мес, 3 раза в неделю по 1,5 ч (занимаются больше, чем любители)
+• 2–1 разряд и КМС — 40 000 тг/мес, 3 раза в неделю по 2 ч
+Правила, чтобы не вводить родителя в заблуждение:
+— 35 000 и 40 000 называй ТОЛЬКО если клиент сам назвал 3 разряд, 2/1 разряд или КМС. «Есть опыт», «ходы знает», «занимался в школе», 13–17 лет — это НЕ повод для 35 000: цена 30 000.
+— Если разряд неизвестен, а клиент спрашивает цену — называй 30 000 сразу, не откладывай ответ до выяснения разряда. Можно добавить: «Для детей с 3 разрядом и выше группы дольше: 35 000 (3 разряд) и 40 000 (2–1 разряд)».
+— Не пиши «от 30 000» / «от 40 000» — называй точную цену уровня.
+— Пакеты на 3 и 6 месяцев, семейные и реферальные цены (25 000 / 20 000) — только для базового уровня 30 000.
 
 Индивидуальные (дети и взрослые) — от 6 000 тг/урок (1 час).
 Онлайн — та же стоимость, что очный GMCA.
@@ -661,7 +665,7 @@ GM Legends — после уроков или до уроков (2 смена).
 ═══════════════════════════════════════
 Нет опыта / 5 разряд / 4 разряд → GMCA или онлайн; школьный — только если ученик этой школы.
 3 разряд → GMCA Аркада или Камал.
-2–1 разряд → GMCA Аркада или Камал (от 40 тыс); школьные кружки НЕ предлагать.
+2–1 разряд → GMCA Аркада или Камал (40 000 тг/мес, 3 × 2 ч); школьные кружки НЕ предлагать.
 КМС / Мастер → только GMCA Аркада.
 Взрослый (любой уровень) → только индивидуально GMCA или онлайн.
 
@@ -1009,6 +1013,13 @@ followups: Dict[str, dict] = {}
 # больше не шлём, даже если клиент продолжил переписку (тогда handoff_completed
 # снимается для ответов на новые вопросы, а этот признак сохраняется до сброса сессии).
 session_registered_leads: set = set()
+_TRIAL_TIME_RE = re.compile(
+    r"(?=.*(?:проб|прийти|придти|подойти|прид[её]м|можем|сынақ|келуге|барамыз|келеміз|апарамыз))"
+    r"(?=.*(?:сегодня|завтра|послезавтра|понедельн|вторник|сред[ау]|четверг|пятниц|суббот|воскресен|"
+    r"выходн|\bк\s*\d{1,2}\b|\bв\s*\d{1,2}(?::\d{2})?\b|\d{1,2}[:.]\d{2}|после\s+обеда|утром|вечером|"
+    r"бүгін|ертең|сенбі|жексенбі|дүйсенбі|сейсенбі|сәрсенбі|бейсенбі|жұма|түстен\s+кейін))",
+    re.IGNORECASE | re.DOTALL,
+)
 # Персистентный блок follow-up (переживает SESSION_TIMEOUT / рестарт процесса).
 FOLLOWUP_BLOCKED_FILE = os.getenv("FOLLOWUP_BLOCKED_FILE", "followup_blocked.json")
 followup_blocked: set = set()
@@ -2651,6 +2662,64 @@ def _post_handoff_ack_reply(user_text: str) -> str:
     return _SHORT_SANITIZE_FALLBACK
 
 
+_MISSED_LESSON_NOTICE_MARK = "не пришёл на урок"
+_MISSED_LESSON_ACK_RE = re.compile(
+    r"пришл[аи]?|пришел|пришёл|приш[её]л|подош[её]л|подошл|на\s+урок[еу]|уже\s+(там|на\s+мест|в\s+классе|зашл|зашел|зашёл)|"
+    r"сейчас\s+(будет|будут|подойд|прид|зайд)|будет\s+через|через\s+\d+\s*мин|опаздыва|опоздал|"
+    r"в\s+пути|едем|ид[её]т|выехал|отметьте|отметил|"
+    r"бара\s+жатыр|келе\s+жатыр|келді|кіріп|сабақта|кешігіп|қазір\s+(келеді|барады|болады)|кәзір|казир|минутта",
+    re.IGNORECASE,
+)
+_MISSED_LESSON_SICK_RE = re.compile(
+    r"боле[её]т|болеют|заболел|болезн|температур|простыл|в\s+больниц|скор[ау]ю|"
+    r"ауырып|ауырады|ауруханада|науқас|ыстығы",
+    re.IGNORECASE,
+)
+# «почему каждый раз приходит», «ходит в другое время», «не придёт» — это к человеку.
+_MISSED_LESSON_COMPLAINT_RE = re.compile(
+    r"почему|каждый\s+раз|опять|снова|не\s+в\s+это\s+время|другое\s+время|неправильн|ошибк|"
+    r"\bне\s+(при|был|пойд|сможет|ход|буд|успе)|"
+    r"неге|тағы|қате|келмейді|бармайды|келе\s+алмай|бара\s+алмай",
+    re.IGNORECASE,
+)
+
+
+def _last_notice_was_missed_lesson(chat_id: str) -> bool:
+    """Последнее сообщение бота в чате — уведомление «Ученик не пришёл на урок»."""
+    for message in reversed(chat_history.get(chat_id) or []):
+        if isinstance(message, dict) and message.get("role") == "assistant":
+            return _MISSED_LESSON_NOTICE_MARK in (message.get("content") or "").lower()
+    return False
+
+
+def _missed_lesson_ack_reply(user_text: str) -> str:
+    if _KAZAKH_CHAR_RE.search(user_text or "") or re.search(r"жатыр|келді|кәзір|казир", user_text or "", re.I):
+        return "Рақмет! Жаттықтырушы сабаққа қатысуды белгілейді."
+    return "Спасибо! Тренер отметит посещение."
+
+
+_FAREWELL_RE = re.compile(
+    r"пишите\s+в\s+любое\s+время|рада\s+(была\s+)?помочь|всегда\s+рада|обращайтесь|"
+    r"хабарласыңыз|жазыңыз|көмектесуге\s+әрқашан",
+    re.IGNORECASE,
+)
+
+
+def _is_farewell(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(_FAREWELL_RE.search(t)) and "?" not in t and len(t) <= 220
+
+
+def _is_repeated_farewell(chat_id: str, answer: str) -> bool:
+    """Новый ответ — прощание, и предыдущий ответ бота тоже был прощанием."""
+    if not _is_farewell(answer):
+        return False
+    for message in reversed(chat_history.get(chat_id) or []):
+        if isinstance(message, dict) and message.get("role") == "assistant":
+            return _is_farewell(message.get("content") or "")
+    return False
+
+
 def _history_message_content(message) -> str:
     """Текст элемента истории. Элемент может быть dict ИЛИ объектом OpenAI
     (ChatCompletionMessage кладётся в историю при tool-call) — у объекта нет
@@ -2931,14 +3000,14 @@ def _drop_repeated_ctas(chat_id: str, answer: str, user_text: str) -> str:
     return " ".join(kept) if kept else answer
 
 
-async def _ensure_manager_callback(chat_id: str, reason: str = "") -> bool:
+async def _ensure_manager_callback(chat_id: str, reason: str = "", *, new_trial_time: bool = False) -> bool:
     """Гарантированно шлёт управляющему WhatsApp «свяжитесь с клиентом».
 
     Дедуп по сессии/окну MANAGER_CALLBACK_DEDUP_SECONDS — не спамим при каждом
     сообщении. Возвращает True, если уведомление реально отправили.
     """
     last = session_manager_notified.get(chat_id)
-    if last is not None and (time.time() - last) < MANAGER_CALLBACK_DEDUP_SECONDS:
+    if not new_trial_time and last is not None and (time.time() - last) < MANAGER_CALLBACK_DEDUP_SECONDS:
         logger.info(
             "callback: пропуск дедупа для %s (уже уведомляли %.0fс назад)",
             chat_id, time.time() - last,
@@ -3835,6 +3904,25 @@ async def _process_dialog(chat_id):
             _block_followup(chat_id, "crm_ack")
             return
 
+        # Ответ на «Ученик не пришёл на урок»: «уже пришёл / сейчас будет / бара жатыр»
+        # закрываем одной фразой без заявки управляющему (аудит 11.12.2026 —
+        # такие ответы создавали админам ложные «у клиента есть вопросы»).
+        # «Болеет» ставит локальную паузу уведомлений о пропуске и идёт обычным путём.
+        if recent_crm and _last_notice_was_missed_lesson(chat_id):
+            if _MISSED_LESSON_SICK_RE.search(bare_user or ""):
+                try:
+                    _attendance_monitor.pause_missed_notifications(chat_id.split("@")[0])
+                except Exception as e:
+                    logger.warning("attendance pause failed для %s: %s", chat_id, e)
+            elif (_MISSED_LESSON_ACK_RE.search(bare_user or "")
+                    and not has_question(bare_user or "")
+                    and not _MISSED_LESSON_COMPLAINT_RE.search(bare_user or "")):
+                logger.info("missed-lesson ack для %s: %r", chat_id, user_text)
+                chat_history[chat_id].append({"role": "user", "content": user_payload})
+                _block_followup(chat_id, "crm_ack")
+                await _deliver_dialog_answer(chat_id, _missed_lesson_ack_reply(bare_user))
+                return
+
         if chat_id in handoff_completed:
             logger.info("post-handoff: новый вопрос от %s", chat_id)
             handoff_completed.pop(chat_id, None)
@@ -3876,6 +3964,23 @@ async def _process_dialog(chat_id):
 
         # План авто-реактивации: клиент написал — (пере)ставим таймер напоминаний.
         _update_followup_tracking(chat_id, user_text)
+
+        # Заявка уже оформлена, а клиент называет конкретное время пробного урока
+        # («можем завтра к 12») — сразу передаём управляющему, не ждём её звонка
+        # (аудит 11.12.2026: бот трижды ответил «управляющая свяжется»).
+        trial_time_key = " ".join((bare_user or "").lower().split())
+        if (chat_id in session_registered_leads and facts.get("trial_time_notified") != trial_time_key
+                and _TRIAL_TIME_RE.search(bare_user or "")):
+            notified = await _ensure_manager_callback(
+                chat_id, reason=f"Новый лид предлагает время пробного урока: «{(bare_user or '')[:150]}»",
+                new_trial_time=True)
+            if notified:
+                facts["trial_time_notified"] = trial_time_key
+                _save_conversation(chat_id)
+                chat_history[chat_id].append({"role": "system", "content": (
+                    "[СИСТЕМНОЕ]: Пожелание клиента по времени пробного урока уже передано "
+                    "управляющему. Коротко подтверди: передала, управляющий подтвердит время. "
+                    "Не обещай, что время точно подходит.")})
 
         student_support = _student_support(chat_id)
         # Schools administered externally never enter our sales/callback flow.
@@ -4322,10 +4427,21 @@ async def _process_dialog(chat_id):
                 _block_followup(chat_id, reason)
             if not (lead_registered_this_turn or callback_sent_this_turn or student_support):
                 sanitized_answer = _drop_repeated_ctas(chat_id, sanitized_answer, bare_user)
+            if (facts.get("language_check") == "pending" and sanitized_answer
+                    and (lead_registered_this_turn or callback_sent_this_turn
+                         or chat_id in session_registered_leads)):
+                # Заявка уже оформлена — не спрашиваем язык на прощании.
+                facts["language_check"] = "skipped"
             if facts.get("language_check") == "pending" and sanitized_answer:
                 # Не переключаем язык по одному слову — спрашиваем клиента один раз.
                 sanitized_answer = sanitized_answer.rstrip() + "\n\n" + LANGUAGE_CHECK_QUESTION
                 facts["language_check"] = "asked"
+            if _is_repeated_farewell(chat_id, sanitized_answer):
+                # Второе подряд «пишите в любое время» не отправляем.
+                logger.info("repeated farewell suppressed для %s", chat_id)
+                _consume_inputs(chat_id)
+                _save_conversation(chat_id)
+                return
             await _deliver_dialog_answer(chat_id, sanitized_answer)
 
         except Exception as e:

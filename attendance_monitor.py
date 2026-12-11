@@ -33,7 +33,14 @@ _SCHOOL_TZ = ZoneInfo("Asia/Almaty")
 _ATT_ENV = os.getenv("ATTENDANCE_MONITOR_ENABLED", "0").strip().lower()
 ATTENDANCE_MONITOR_ENABLED = _ATT_ENV in ("1", "true", "yes", "on")
 ATTENDANCE_CHECK_INTERVAL = int(os.getenv("ATTENDANCE_CHECK_INTERVAL", "60") or "60")
-ATTENDANCE_UNMARKED_AFTER_MIN = int(os.getenv("ATTENDANCE_UNMARKED_AFTER_MIN", "10") or "10")
+# Тренеры часто отмечают посещение не в первые минуты урока: при 10 мин родители
+# опоздавших детей получали ложное «не пришёл» (аудит 11.12.2026). Тренеру
+# напоминание уходит через 5 мин (teacher_reminders), родителю — только если
+# посещение так и не отметили через 45 мин.
+ATTENDANCE_UNMARKED_AFTER_MIN = int(os.getenv("ATTENDANCE_UNMARKED_AFTER_MIN", "45") or "45")
+# Родитель написал «болеет» в ответ на уведомление — не шлём «не пришёл» N дней,
+# даже если администратор ещё не поставил статус «болеет» в CRM.
+ATTENDANCE_SICK_PAUSE_DAYS = int(os.getenv("ATTENDANCE_SICK_PAUSE_DAYS", "7") or "7")
 MONTHLY_DEBT_VISIT_N = int(os.getenv("MONTHLY_DEBT_VISIT_N", "2") or "2")
 ATTENDANCE_STATE_FILE = os.getenv("ATTENDANCE_STATE_FILE", "attendance_state.json")
 # Не трогаем уроки старше этого окна даже если порог «только что» (защита).
@@ -59,6 +66,36 @@ _ACTIVE_SUB_STATUS = int(os.getenv("MOYKLASS_ACTIVE_SUB_STATUS_ID", "2") or "2")
 _state_lock = asyncio.Lock()
 _missed_sent: Set[str] = set()
 _debt_sent: Set[str] = set()
+_paused_until: Dict[str, float] = {}
+
+
+def _phone_key(phone) -> str:
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if len(digits) == 11 and digits.startswith("8"):
+        digits = "7" + digits[1:]
+    return digits
+
+
+def pause_missed_notifications(phone, days: Optional[int] = None) -> None:
+    """Не слать «не пришёл» этому номеру N дней (родитель сообщил о болезни)."""
+    key = _phone_key(phone)
+    if not key:
+        return
+    days = ATTENDANCE_SICK_PAUSE_DAYS if days is None else days
+    _paused_until[key] = datetime.now(_SCHOOL_TZ).timestamp() + days * 86400
+    logger.info("attendance: pause missed for %s on %s days", key, days)
+    _save_state()
+
+
+def missed_notifications_paused(phone) -> bool:
+    key = _phone_key(phone)
+    until = _paused_until.get(key)
+    if until is None:
+        return False
+    if until <= datetime.now(_SCHOOL_TZ).timestamp():
+        _paused_until.pop(key, None)
+        return False
+    return True
 
 
 def _load_state() -> None:
@@ -68,6 +105,8 @@ def _load_state() -> None:
             data = json.load(f)
         _missed_sent = set(data.get("missed") or [])
         _debt_sent = set(data.get("debt") or [])
+        _paused_until.clear()
+        _paused_until.update({str(k): float(v) for k, v in (data.get("paused") or {}).items()})
         logger.info(
             "attendance: state loaded missed=%d debt=%d",
             len(_missed_sent), len(_debt_sent),
@@ -84,7 +123,9 @@ def _save_state() -> None:
         # ограничиваем рост файла
         missed = list(_missed_sent)[-4000:]
         debt = list(_debt_sent)[-2000:]
-        write_json_atomic(ATTENDANCE_STATE_FILE, {"missed": missed, "debt": debt})
+        now_ts = datetime.now(_SCHOOL_TZ).timestamp()
+        paused = {k: v for k, v in _paused_until.items() if v > now_ts}
+        write_json_atomic(ATTENDANCE_STATE_FILE, {"missed": missed, "debt": debt, "paused": paused})
         _missed_sent.clear()
         _missed_sent.update(missed)
         _debt_sent.clear()
@@ -437,6 +478,9 @@ async def attendance_tick(
                 stats["missed_candidates"] += 1
                 mkey = _missed_key(lid, uid, today)
                 if mkey in _missed_sent:
+                    continue
+                if missed_notifications_paused(phone):
+                    stats["skipped"] += 1
                     continue
                 tkey = (lid, uid)
                 if tkey not in trainer_cache:
