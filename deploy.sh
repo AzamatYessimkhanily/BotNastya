@@ -19,7 +19,9 @@ REVISION="$REVISION-$(shasum -a 256 "$ARCHIVE" | cut -c1-12)"
 STAGE="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" 'mktemp -d /tmp/botnastya-release.XXXXXXXX')"
 [[ "$STAGE" =~ ^/tmp/botnastya-release\.[a-zA-Z0-9]+$ ]] || exit 1
 scp -o BatchMode=yes -o ConnectTimeout=10 "$ARCHIVE" "$HOST:$STAGE/release.tar.gz"
-ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" bash -s -- "$REMOTE" "$STAGE" "$REVISION" "$MODEL" "$ATTENDANCE_DELAY" <<'REMOTE_SCRIPT'
+# SSH joins arguments into a shell command; quote empty optional values so the
+# attendance delay cannot shift into the model argument.
+ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST" bash -s -- "$REMOTE" "$STAGE" "$REVISION" "'$MODEL'" "'$ATTENDANCE_DELAY'" <<'REMOTE_SCRIPT'
 set -euo pipefail
 REMOTE="$1"
 STAGE="$2"
