@@ -51,7 +51,8 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(bot, 'INCOMING_RECOVERY_SINCE', bot.BOT_STARTED_AT))
         self.lookup = self.enterContext(patch.object(bot.crm, 'find_user_smart', AsyncMock(return_value=None)))
         for name in ('chat_history', 'message_buffers', 'known_users', 'client_dossiers', 'crm_lookup_state', 'last_activity',
-                     'followups', 'pending_answers', 'pending_inputs', '_processing_inputs', 'handoff_completed', 'session_manager_notified', 'seen_incoming_ids',
+                     'followups', 'pending_answers', 'pending_inputs', '_processing_inputs', 'handoff_completed',
+                     'session_manager_notified', 'session_manager_contact', 'seen_incoming_ids',
                      'crm_notify_recent', 'conversation_facts', 'incoming_versions', 'incoming_pending', 'latest_incoming_timestamps', '_dialog_locks', '_incoming_locks', '_wa_last_chat_ts'):
             getattr(bot, name).clear()
         for name in ('_crm_sent_keys', '_crm_inflight_keys', 'followup_blocked', 'session_registered_leads', 'contact_opt_out', 'internal_chats', 'followup_sent', 'history_hydrated', '_wa_send_times'):
@@ -235,6 +236,58 @@ class ReliabilityTests(unittest.IsolatedAsyncioTestCase):
             self.queue('Перезвоните')
             await bot.process_dialog(self.chat)
             notify.assert_not_awaited()
+
+    async def test_callback_tool_adds_actual_recipient_to_model_reply(self):
+        self.ai.side_effect = [completion(calls=[tool('request_manager_callback', {'reason': 'Перезвоните'})]),
+                               completion('Передала вопрос управляющему, она свяжется с вами.')]
+        with patch.object(bot.crm, 'notify_client_callback_request',
+                          AsyncMock(return_value='MGR_NAME=Анна\nMGR_PHONE=+7 700 000 0012')):
+            self.queue('Перезвоните')
+            await bot.process_dialog(self.chat)
+        self.assertIn('Её контакт: Анна, +7 700 000 0012.', self.send.call_args.args[1])
+
+    async def test_failed_callback_does_not_reuse_old_number(self):
+        bot.session_manager_contact[self.chat] = ('Анна', '+7 700 000 0012')
+        bot.session_manager_notified[self.chat] = time.time() - bot.MANAGER_CALLBACK_DEDUP_SECONDS - 1
+        self.ai.side_effect = [completion(calls=[tool('request_manager_callback', {'reason': 'Перезвоните'})]),
+                               completion('Передала вопрос управляющему, она свяжется с вами.')]
+        with patch.object(bot.crm, 'notify_client_callback_request', AsyncMock(return_value='Не отправлено')):
+            self.queue('Перезвоните')
+            await bot.process_dialog(self.chat)
+        reply = self.send.call_args.args[1]
+        self.assertIn('не удалось подтвердить', reply)
+        self.assertNotIn('+7 700 000 0012', reply)
+
+    async def test_household_callback_keeps_contact_on_restart_without_resending(self):
+        with patch.object(bot.crm, 'notify_client_callback_request',
+                          AsyncMock(return_value='MGR_NAME=Анна\nMGR_PHONE=+7 700 000 0012')) as notify:
+            self.queue('Сын забыл игрушку')
+            await bot.process_dialog(self.chat)
+            self.assertIn('Её контакт: Анна, +7 700 000 0012.', self.send.call_args.args[1])
+            bot.session_manager_notified.clear()
+            bot.session_manager_contact.clear()
+            await bot._load_conversations()
+            self.queue('Сын забыл ещё и игрушку')
+            await bot.process_dialog(self.chat)
+            notify.assert_awaited_once()
+            self.assertEqual(self.send.await_count, 2)
+            self.assertIn('Её контакт: Анна, +7 700 000 0012.', self.send.call_args.args[1])
+
+    async def test_trial_time_contact_without_relying_on_model(self):
+        bot.session_registered_leads.add(self.chat)
+        self.ai.side_effect = [completion('Управляющая подтвердит время.')]
+        with patch.object(bot.crm, 'notify_client_callback_request',
+                          AsyncMock(return_value='MGR_NAME=Анна\nMGR_PHONE=+7 700 000 0012')):
+            self.queue('Можем завтра к 12')
+            await bot.process_dialog(self.chat)
+        self.assertIn('Её контакт: Анна, +7 700 000 0012.', self.send.call_args.args[1])
+
+    def test_manager_contact_kazakh_and_formatted_duplicate(self):
+        bot.session_manager_contact[self.chat] = ('Анна', '+7 700 000 0012')
+        self.assertIn('Байланыс: Анна, +7 700 000 0012.',
+                      bot._with_manager_contact(self.chat, 'Хабарламаңызды жібердім.', 'kk'))
+        reply = 'Управляющая Анна свяжется с вами. +7 (700) 000-00-12.'
+        self.assertEqual(bot._with_manager_contact(self.chat, reply), reply)
 
     async def test_external_school_redirects_without_callback(self):
         result = await bot.crm.notify_client_callback_request(client_name='Тест', client_phone='77001234567', filial_id=54672, matched_key='quantum')

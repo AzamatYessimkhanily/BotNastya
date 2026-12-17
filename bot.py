@@ -863,6 +863,7 @@ def _save_conversation(chat_id):
         "handoff": handoff_completed.get(chat_id), "registered": chat_id in session_registered_leads,
         "crm_notice": crm_notify_recent.get(chat_id), "last_activity": last_activity.get(chat_id),
         "manager_notified": session_manager_notified.get(chat_id),
+        "manager_contact": session_manager_contact.get(chat_id),
         "pending_answer": pending_answers.get(chat_id),
         "pending_inputs": pending_inputs.get(chat_id, []),
         "latest_incoming_timestamp": latest_incoming_timestamps.get(chat_id),
@@ -924,6 +925,8 @@ async def _load_conversations():
                             ("last_activity", last_activity), ("manager_notified", session_manager_notified)):
             if state.get(key):
                 target[chat_id] = state[key]
+        if state.get("manager_contact") and state.get("manager_notified"):
+            session_manager_contact[chat_id] = tuple(state["manager_contact"])
         legacy_student = state.get("crm_notice") or any(
             m.get("role") == "system" and (m.get("content") or "").startswith("[СИСТЕМНОЕ ДОСЬЕ КЛИЕНТА]")
             for m in state.get("history", []))
@@ -1032,6 +1035,19 @@ session_manager_notified: Dict[str, float] = {}
 # Имя и телефон управляющего, которому ушёл запрос «свяжитесь с клиентом» —
 # чтобы назвать клиенту контакт (практика: всегда давать номер управляющего).
 session_manager_contact: Dict[str, Tuple[str, str]] = {}
+MANAGER_CALLBACK_DEDUP_SECONDS = int(os.getenv("MANAGER_CALLBACK_DEDUP_SECONDS", "21600"))  # 6ч
+
+
+def _record_manager_callback(chat_id: str, result: str) -> bool:
+    """Сохраняем получателя только после подтверждённой отправки."""
+    phone = re.search(r"^MGR_PHONE=(.*)$", result or "", re.M)
+    if not phone or not phone.group(1).strip():
+        return False
+    name = re.search(r"^MGR_NAME=(.*)$", result, re.M)
+    session_manager_contact[chat_id] = (name.group(1).strip() if name else "", phone.group(1).strip())
+    session_manager_notified[chat_id] = time.time()
+    _record_event("callback", chat_id)
+    return True
 
 
 def _manager_contact_suffix(chat_id: str, lang: Optional[str] = None) -> str:
@@ -1049,10 +1065,11 @@ def _with_manager_contact(chat_id: str, answer: str, lang: Optional[str] = None)
     if not answer or not contact or not contact[1]:
         return answer
     digits = re.sub(r"\D", "", contact[1])
-    if digits and digits[-7:] in re.sub(r"\D", "", answer):
+    if digits and digits[-10:] in re.sub(r"\D", "", answer):
         return answer
     return answer.rstrip() + _manager_contact_suffix(chat_id, lang)
-MANAGER_CALLBACK_DEDUP_SECONDS = int(os.getenv("MANAGER_CALLBACK_DEDUP_SECONDS", "21600"))  # 6ч
+
+
 # Явный отказ клиента = логическое завершение → реактивацию НЕ шлём.
 _FOLLOWUP_REFUSAL_RE = re.compile(
     r"не\s+интерес|неинтерес|не\s+надо|не\s+нужн|не\s+буд|не\s+хоч|передума|"
@@ -3061,20 +3078,13 @@ async def _ensure_manager_callback(chat_id: str, reason: str = "", *, new_trial_
         logger.error("callback safety-net упал для %s: %s", chat_id, e)
         return False
 
-    if "MGR_PHONE=" not in (result or ""):
+    if not _record_manager_callback(chat_id, result):
         logger.info(
             "callback safety-net: филиал неизвестен для %s — WhatsApp не отправлен",
             chat_id,
         )
         return False
 
-    session_manager_notified[chat_id] = time.time()
-    mgr_name = re.search(r"^MGR_NAME=(.*)$", result, re.M)
-    mgr_phone = re.search(r"^MGR_PHONE=(.*)$", result, re.M)
-    if mgr_phone and mgr_phone.group(1).strip():
-        session_manager_contact[chat_id] = (
-            (mgr_name.group(1).strip() if mgr_name else ""), mgr_phone.group(1).strip())
-    _record_event("callback", chat_id)
     if filial_id is not None:
         _remember_session_branch(chat_id, filial_id=filial_id, client_name=client_name)
     logger.info(
@@ -3997,20 +4007,19 @@ async def _process_dialog(chat_id):
         # («можем завтра к 12») — сразу передаём управляющему, не ждём её звонка
         # (аудит 11.12.2026: бот трижды ответил «управляющая свяжется»).
         trial_time_key = " ".join((bare_user or "").lower().split())
+        trial_time_sent = False
         if (chat_id in session_registered_leads and facts.get("trial_time_notified") != trial_time_key
                 and _TRIAL_TIME_RE.search(bare_user or "")):
-            notified = await _ensure_manager_callback(
+            trial_time_sent = await _ensure_manager_callback(
                 chat_id, reason=f"Новый лид предлагает время пробного урока: «{(bare_user or '')[:150]}»",
                 new_trial_time=True)
-            if notified:
+            if trial_time_sent:
                 facts["trial_time_notified"] = trial_time_key
                 _save_conversation(chat_id)
                 chat_history[chat_id].append({"role": "system", "content": (
                     "[СИСТЕМНОЕ]: Пожелание клиента по времени пробного урока уже передано "
                     "управляющему. Коротко подтверди: передала, управляющий подтвердит время. "
-                    "Не обещай, что время точно подходит."
-                    + (f" Обязательно дай контакт управляющего: {session_manager_contact[chat_id][0]}, "
-                       f"{session_manager_contact[chat_id][1]}." if chat_id in session_manager_contact else ""))})
+                    "Не обещай, что время точно подходит.")})
 
         student_support = _student_support(chat_id)
         # Schools administered externally never enter our sales/callback flow.
@@ -4320,16 +4329,12 @@ async def _process_dialog(chat_id):
                                     reason=callback_reason,
                                     matched_key=callback_key,
                                 )
-                                callback_sent_this_turn |= "MGR_PHONE=" in result_text
-                                if "MGR_PHONE=" in result_text:
-                                    _record_event("callback", chat_id)
-                            # Помечаем только если реально ушло (есть MGR_PHONE).
-                            if "MGR_PHONE=" in result_text:
-                                session_manager_notified[chat_id] = time.time()
-                                if filial_id is not None and not campaign_callback:
-                                    _remember_session_branch(
-                                        chat_id, filial_id=filial_id, client_name=client_name
-                                    )
+                                if _record_manager_callback(chat_id, result_text):
+                                    callback_sent_this_turn = True
+                                    if filial_id is not None and not campaign_callback:
+                                        _remember_session_branch(
+                                            chat_id, filial_id=filial_id, client_name=client_name
+                                        )
                         except Exception as e:
                             logger.error(f"request_manager_callback неожиданно упал: {e}")
                             result_text = (
@@ -4450,7 +4455,7 @@ async def _process_dialog(chat_id):
                     "Чтобы записать вас, подскажите, где удобнее: GMCA Аркада (ул. Айтеке би 15, ЖК «Аркада-1»), GMCA Камал (пр. Улы Дала 65/2, ЖК «Камал-3») или онлайн?"
                 )
 
-            if callback_sent_this_turn and not lead_registered_this_turn and _bot_promises_manager(sanitized_answer or ""):
+            if (trial_time_sent or callback_sent_this_turn) and not lead_registered_this_turn:
                 # Передали вопрос управляющему — клиент получает и её номер.
                 sanitized_answer = _with_manager_contact(chat_id, sanitized_answer, facts.get("language"))
 
