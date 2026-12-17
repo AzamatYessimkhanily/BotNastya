@@ -12,7 +12,7 @@ from weakref import WeakValueDictionary
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from openai import AsyncOpenAI
@@ -1029,6 +1029,29 @@ CRM_NOTIFY_CONTEXT_SEC = int(os.getenv("CRM_NOTIFY_CONTEXT_SEC", "21600") or "21
 # Дедуп WhatsApp-уведомлений управляющему «свяжитесь с клиентом» (чтобы не спамить
 # при каждом сообщении в том же диалоге). chat_id -> unix ts последней отправки.
 session_manager_notified: Dict[str, float] = {}
+# Имя и телефон управляющего, которому ушёл запрос «свяжитесь с клиентом» —
+# чтобы назвать клиенту контакт (практика: всегда давать номер управляющего).
+session_manager_contact: Dict[str, Tuple[str, str]] = {}
+
+
+def _manager_contact_suffix(chat_id: str, lang: Optional[str] = None) -> str:
+    contact = session_manager_contact.get(chat_id)
+    if not contact or not contact[1]:
+        return ""
+    name, phone = contact
+    who = f"{name}, {phone}" if name else phone
+    return f" Байланыс: {who}." if lang == "kk" else f" Её контакт: {who}."
+
+
+def _with_manager_contact(chat_id: str, answer: str, lang: Optional[str] = None) -> str:
+    """Добавляет номер управляющего, если в ответе его ещё нет."""
+    contact = session_manager_contact.get(chat_id)
+    if not answer or not contact or not contact[1]:
+        return answer
+    digits = re.sub(r"\D", "", contact[1])
+    if digits and digits[-7:] in re.sub(r"\D", "", answer):
+        return answer
+    return answer.rstrip() + _manager_contact_suffix(chat_id, lang)
 MANAGER_CALLBACK_DEDUP_SECONDS = int(os.getenv("MANAGER_CALLBACK_DEDUP_SECONDS", "21600"))  # 6ч
 # Явный отказ клиента = логическое завершение → реактивацию НЕ шлём.
 _FOLLOWUP_REFUSAL_RE = re.compile(
@@ -3046,6 +3069,11 @@ async def _ensure_manager_callback(chat_id: str, reason: str = "", *, new_trial_
         return False
 
     session_manager_notified[chat_id] = time.time()
+    mgr_name = re.search(r"^MGR_NAME=(.*)$", result, re.M)
+    mgr_phone = re.search(r"^MGR_PHONE=(.*)$", result, re.M)
+    if mgr_phone and mgr_phone.group(1).strip():
+        session_manager_contact[chat_id] = (
+            (mgr_name.group(1).strip() if mgr_name else ""), mgr_phone.group(1).strip())
     _record_event("callback", chat_id)
     if filial_id is not None:
         _remember_session_branch(chat_id, filial_id=filial_id, client_name=client_name)
@@ -3980,7 +4008,9 @@ async def _process_dialog(chat_id):
                 chat_history[chat_id].append({"role": "system", "content": (
                     "[СИСТЕМНОЕ]: Пожелание клиента по времени пробного урока уже передано "
                     "управляющему. Коротко подтверди: передала, управляющий подтвердит время. "
-                    "Не обещай, что время точно подходит.")})
+                    "Не обещай, что время точно подходит."
+                    + (f" Обязательно дай контакт управляющего: {session_manager_contact[chat_id][0]}, "
+                       f"{session_manager_contact[chat_id][1]}." if chat_id in session_manager_contact else ""))})
 
         student_support = _student_support(chat_id)
         # Schools administered externally never enter our sales/callback flow.
@@ -4037,7 +4067,7 @@ async def _process_dialog(chat_id):
                 answer = ("Рахмет, хабарламаңызды филиал басшысына жібердім, ол сізбен хабарласады."
                           if lang == "kk" else
                           "Спасибо, передала ваше сообщение управляющему филиала — она свяжется с вами.")
-                await _deliver_dialog_answer(chat_id, answer)
+                await _deliver_dialog_answer(chat_id, _with_manager_contact(chat_id, answer, lang))
                 return
             if not student_support:
                 await _deliver_dialog_answer(chat_id, _student_support_fallback(chat_id))
@@ -4419,6 +4449,10 @@ async def _process_dialog(chat_id):
                     if facts.get("language") == "kk" else
                     "Чтобы записать вас, подскажите, где удобнее: GMCA Аркада (ул. Айтеке би 15, ЖК «Аркада-1»), GMCA Камал (пр. Улы Дала 65/2, ЖК «Камал-3») или онлайн?"
                 )
+
+            if callback_sent_this_turn and not lead_registered_this_turn and _bot_promises_manager(sanitized_answer or ""):
+                # Передали вопрос управляющему — клиент получает и её номер.
+                sanitized_answer = _with_manager_contact(chat_id, sanitized_answer, facts.get("language"))
 
             if lead_registered_this_turn or callback_sent_this_turn:
                 _mark_handoff_completed(chat_id)
